@@ -22,6 +22,7 @@
     currentId: store.get("current", ALL_IDS[0]),
     repeat: store.get("repeat", "all"),
     shuffle: !!store.get("shuffle", false),
+    source: store.get("source", "yt") === "organ" ? "organ" : "yt",
     video: false,
     view: "home",
     playing: false,
@@ -363,6 +364,7 @@
     art: $("#art"),
     artEmoji: $("#artEmoji"),
     videoStage: $("#videoStage"),
+    videoFrame: $("#videoFrame"),
     videoFallback: $("#videoFallback"),
     videoFallbackText: $("#videoFallbackText"),
     btnYtOpen: $("#btnYtOpen"),
@@ -382,7 +384,9 @@
     btnRepeat: $("#btnRepeat"),
     repeatLabel: $("#repeatLabel"),
     btnShuffle: $("#btnShuffle"),
-    btnVideo: $("#btnVideo"),
+    btnBigVideo: $("#btnBigVideo"),
+    btnOrgan: $("#btnOrgan"),
+    lnVideo: $("#lnVideo"),
     btnTimerJump: $("#btnTimerJump"),
     ytLinkRow: $("#ytLinkRow"),
     ytLink: $("#ytLink"),
@@ -402,6 +406,7 @@
     lnNext: $("#lnNext"),
     lnFav: $("#lnFav"),
     lnExpand: $("#lnExpand"),
+    lnOrgan: $("#lnOrgan"),
     timerChips: $("#timerChips"),
     btnTimer: $("#btnTimer"),
     timerRemain: $("#timerRemain"),
@@ -432,7 +437,6 @@
   /* ─────────── 상태 helpers ─────────── */
   function queue() { return state.mode === "l" ? LULL_IDS : ALL_IDS; }
   function currentSong() { return byId[state.currentId]; }
-  function usingVideo() { return state.video && yt.player && yt.ready; }
 
   /* ─────────── 렌더 ─────────── */
   function renderSong(animate) {
@@ -441,6 +445,9 @@
     el.songTitle.textContent = s.t;
     el.songMeta.textContent = s.who + " · " + (s.k === "l" ? "자장가" : "동요");
     el.artEmoji.textContent = s.emoji;
+    var poster = "url(https://i.ytimg.com/vi/" + s.yt + "/mqdefault.jpg)";
+    if (el.videoFrame) el.videoFrame.style.backgroundImage = poster;
+    if (el.lnVideo) el.lnVideo.style.backgroundImage = poster;
     el.art.setAttribute("data-tone", s.tone || "butter");
     el.danceTip.textContent = s.tip;
     el.btnFav.setAttribute("aria-pressed", favs.has(s.id) ? "true" : "false");
@@ -457,7 +464,8 @@
     el.tCur.textContent = fmt(state.elapsed);
     paintProgress(state.elapsed, songTotal(s));
     updateNowbar();
-    if (state.video) mountVideo(s);
+    applySource();
+    if (state.source === "yt" && state.playing) ytMount(s, true);
     if (animate) {
       el.art.style.transform = "scale(.965)";
       setTimeout(function () { el.art.style.transform = ""; }, 150);
@@ -545,13 +553,8 @@
 
   /* ─────────── 재생 ─────────── */
   function togglePlay() {
-    if (state.view === "lull") { toggleLullPlay(); return; }
-    if (state.video && !yt.ready) {
-      var ss = currentSong();
-      if (ss) window.open("https://www.youtube.com/watch?v=" + ss.yt, "_blank", "noopener");
-      return;
-    }
-    if (state.video && yt.player && yt.ready) {
+    if (state.source === "yt") {
+      if (!yt.player || !yt.ready) { ytMount(currentSong(), true); return; }
       var st = -1;
       try { st = yt.player.getPlayerState(); } catch (e) {}
       if (st === 1) { try { yt.player.pauseVideo(); } catch (e) {} }
@@ -572,22 +575,18 @@
     opts = opts || {};
     var s = byId[id];
     if (!s) return;
-    if (id !== state.currentId) {
-      Engine.pause();
-      setPlayingUI(false);
-    }
+    Engine.pause();
+    Engine.stopSources();
+    setPlayingUI(false);
     state.currentId = id;
     store.set("current", id);
     state.elapsed = 0;
-    Engine.stopSources();
-    if (state.video) { destroyVideo(); }
     renderSong(true);
     if (opts.autoplay !== false) {
-      if (state.video) mountVideo(s);
+      if (state.source === "yt") ytMount(s, true);
       else { Engine.play(0); setPlayingUI(true); }
     }
     renderList();
-    if (state.mode === "l") updateNowbar();
   }
 
   function step(dir) {
@@ -605,12 +604,12 @@
 
   function onEnded() {
     if (state.repeat === "one") {
-      if (state.video && yt.player && yt.ready) { try { yt.player.seekTo(0); yt.player.playVideo(); } catch (e) {} }
+      if (usingYT()) { try { yt.player.seekTo(0); yt.player.playVideo(); } catch (e) {} }
       else Engine.restart();
       return;
     }
     if (state.repeat === "all") { step(1); return; }
-    if (state.video && yt.player && yt.ready) { try { yt.player.pauseVideo(); } catch (e) {} }
+    if (usingYT()) { try { yt.player.pauseVideo(); } catch (e) {} }
     else Engine.pause();
     state.elapsed = 0;
     setPlayingUI(false);
@@ -645,6 +644,7 @@
 
   /* ─────────── 뷰 ─────────── */
   function setView(view) {
+    var prevView = state.view;
     state.view = view;
     var isLull = view === "lull";
     el.screenPlayer.hidden = isLull;
@@ -662,28 +662,40 @@
     });
     var meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute("content", isLull ? "#0E1329" : "#FFF9EC");
+    var wasPlaying = state.playing;
+    var t = state.elapsed;
+    if (yt.player) { try { t = yt.player.getCurrentTime() || t; } catch (e) {} }
+    state.elapsed = t;
     if (isLull) {
-      if (yt.player) { try { yt.player.pauseVideo(); } catch (e) {} }
       renderLullList(); renderLullNow(); updateNowbar();
       var tot = songTotal(currentSong());
-      paintProgress(state.elapsed, tot);
-      paintLyric(state.elapsed, tot);
+      paintProgress(t, tot);
+      paintLyric(t, tot);
     }
-    else if (state.video) mountVideo(currentSong());
+    if (state.source === "yt" && prevView !== view && (wasPlaying || yt.player)) {
+      destroyYT();
+      yt.resume = t;
+      ytMount(currentSong(), wasPlaying);
+    }
     try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) {}
   }
 
   function enterLull() {
-    if (!currentSong() || currentSong().k !== "l") {
-      var keepPlaying = state.playing;
+    var needSwitch = !currentSong() || currentSong().k !== "l";
+    var keepPlaying = state.playing;
+    if (needSwitch) {
       Engine.pause();
       setPlayingUI(false);
+      if (yt.player) { try { yt.player.pauseVideo(); } catch (e) {} }
       state.currentId = LULL_IDS[0];
       state.elapsed = 0;
       renderSong(false);
-      if (keepPlaying) { Engine.play(0); setPlayingUI(true); }
     }
     setView("lull");
+    if (needSwitch && keepPlaying) {
+      if (state.source === "yt") ytMount(currentSong(), true);
+      else { Engine.play(0); setPlayingUI(true); }
+    }
   }
 
   /* ─────────── 자장가 목록 ─────────── */
@@ -733,14 +745,7 @@
   }
 
   function toggleLullPlay() {
-    if (Engine.playing) {
-      Engine.pause();
-      setPlayingUI(false);
-      paintProgress(state.elapsed, songTotal(currentSong()));
-    } else {
-      Engine.play(state.elapsed);
-      setPlayingUI(true);
-    }
+    togglePlay();
   }
 
   function updateNowbar() {
@@ -778,7 +783,7 @@
       if (timer.ends - Date.now() <= 0) {
         clearInterval(timer.handle);
         timer.running = false;
-        if (state.video && yt.player && yt.ready) { try { yt.player.pauseVideo(); } catch (e) {} }
+        if (usingYT()) { try { yt.player.pauseVideo(); } catch (e) {} setPlayingUI(false); }
         else if (Engine.playing) { Engine.pause(); setPlayingUI(false); }
         paintTimer();
         toast("취침 타이머가 끝났어요 · 음악을 멈췄어요");
@@ -851,8 +856,16 @@
     el.songList.appendChild(frag);
   }
 
-  /* ─────────── 유튜브 ─────────── */
-  var yt = { player: null, ready: false, loading: false, currentVid: null };
+  /* ─────────── 유튜브 원곡 재생 ─────────── */
+  var yt = {
+    player: null, ready: false, loading: false, currentVid: null,
+    where: null, wantPlay: false, errored: false, resume: 0
+  };
+
+  function ytTarget() { return state.view === "lull" ? "lull" : "player"; }
+  function ytElId(where) { return where === "lull" ? "ytMiniLull" : "ytPlayer"; }
+  function usingYT() { return state.source === "yt" && yt.player && yt.ready; }
+
   function loadYT(cb) {
     if (window.YT && window.YT.Player) { cb(); return; }
     if (!yt.loading) {
@@ -870,11 +883,12 @@
     yt.waiters.push(cb);
     if (yt.apiReady) { try { cb(); } catch (e) {} }
   }
+
   function showFallback(msg) {
     var s = currentSong();
     el.videoFallback.hidden = false;
     el.videoFallbackText.textContent = msg ||
-      "이 영상은 화면 안에서 재생할 수 없어요. 아래 버튼으로 유튜브에서 열면 바로 볼 수 있어요.";
+      "이 곡은 화면 안에서 재생할 수 없어요. 아래 버튼으로 유튜브에서 열면 바로 들을 수 있어요.";
     if (s) {
       el.videoFallback.style.backgroundImage =
         "linear-gradient(180deg,rgba(11,16,36,.55),rgba(11,16,36,.9)), url(https://i.ytimg.com/vi/" + s.yt + "/hqdefault.jpg)";
@@ -882,57 +896,135 @@
       el.videoFallback.style.backgroundPosition = "center";
     }
   }
-  function destroyVideo() {
+  function hideFallback() { el.videoFallback.hidden = true; }
+
+  function destroyYT() {
     yt.ready = false;
+    yt.wantPlay = false;
     if (yt.player) { try { yt.player.destroy(); } catch (e) {} yt.player = null; }
     yt.currentVid = null;
-    el.videoFallback.hidden = true;
+    yt.where = null;
+    hideFallback();
   }
-  function mountVideo(s) {
-    if (!s) return;
-    el.videoStage.hidden = false;
-    el.ytLinkRow.hidden = false;
-    el.videoFallback.hidden = true;
-    if (yt.currentVid === s.yt && yt.player) return;
-    destroyVideo();
+
+  function ytMount(s, autoplay) {
+    if (!s || state.source !== "yt") return;
+    var where = ytTarget();
+    if (yt.player && yt.currentVid === s.yt && yt.where === where) {
+      if (autoplay) {
+        yt.wantPlay = true;
+        if (yt.ready) { try { yt.player.playVideo(); } catch (e) {} }
+      }
+      return;
+    }
+    var resume = yt.resume || 0;
+    if (yt.player && yt.currentVid === s.yt) {
+      try { resume = yt.player.getCurrentTime() || resume; } catch (e) {}
+    }
+    destroyYT();
+    yt.resume = 0;
     yt.currentVid = s.yt;
-    var vid = s.yt;
+    yt.where = where;
+    yt.wantPlay = !!autoplay;
+    yt.errored = false;
+    var vid = s.yt, start = s.start || 0;
     loadYT(function () {
-      if (state.view !== "home" || !state.video || yt.currentVid !== vid) return;
+      if (yt.currentVid !== vid || state.source !== "yt") return;
       try {
-        yt.player = new window.YT.Player("ytPlayer", {
+        yt.player = new window.YT.Player(ytElId(where), {
           videoId: vid,
-          playerVars: { autoplay: 1, rel: 0, playsinline: 1, modestbranding: 1 },
+          width: "100%", height: "100%",
+          playerVars: {
+            autoplay: 0, rel: 0, playsinline: 1, modestbranding: 1,
+            controls: 0, disablekb: 1, iv_load_policy: 3,
+            start: start, origin: location.origin
+          },
           events: {
             onReady: function (e) {
               yt.ready = true;
-              try { e.target.playVideo(); } catch (err) {}
+              try { if (resume > 0.6) e.target.seekTo(resume, true); } catch (err) {}
+              if (yt.wantPlay) { try { e.target.playVideo(); } catch (err) {} }
             },
             onStateChange: function (e) {
-              if (e.data === 1) setPlayingUI(true);
+              if (e.data === 1) { yt.errored = false; setPlayingUI(true); }
               else if (e.data === 2) setPlayingUI(false);
               else if (e.data === 0) onEnded();
             },
-            onError: function (e) { yt.ready = false; try { console.warn('yt-error', e && e.data); } catch (err) {} showFallback(); }
+            onError: function (e) {
+              yt.ready = false;
+              yt.errored = true;
+              try { console.warn("yt-error", e && e.data); } catch (err) {}
+              onYTBlocked(e && e.data);
+            }
           }
         });
-      } catch (err) { showFallback(); }
+      } catch (err) { onYTBlocked(0); }
     });
   }
-  function setVideo(on) {
-    state.video = on;
-    el.btnVideo.setAttribute("aria-checked", String(on));
-    if (on) {
-      Engine.pause();
-      setPlayingUI(false);
-      el.art.style.display = "none";
-      mountVideo(currentSong());
-    } else {
-      destroyVideo();
-      el.videoStage.hidden = true;
-      el.ytLinkRow.hidden = true;
-      el.art.style.display = "";
+
+  /* 유튜브가 막힌 영상이면 소리가 나지 않으니 오르골 반주로 자동 전환한다. */
+  function onYTBlocked(code) {
+    showFallback(code === 100
+      ? "이 영상은 삭제되었어요. 유튜브에서 다른 영상을 찾아 주세요."
+      : "이 곡은 화면 안에서 재생할 수 없어요.");
+    var wantSound = state.playing || yt.wantPlay;
+    yt.wantPlay = false;
+    if (wantSound) {
+      setSource("organ", { silent: true, play: true });
+      toast("유튜브 재생이 막혀 있어서 오르골 반주로 들려드려요");
     }
+  }
+
+  function applySource() {
+    var isYT = state.source === "yt";
+    el.body.classList.toggle("src-organ", !isYT);
+    el.art.style.display = isYT ? "none" : "";
+    el.videoStage.hidden = !isYT;
+    el.videoStage.classList.toggle("is-mini", !state.video);
+    el.ytLinkRow.hidden = !isYT;
+    if (el.lnVideo) el.lnVideo.hidden = !isYT;
+    if (el.lnEmoji) el.lnEmoji.hidden = isYT;
+    el.btnBigVideo.setAttribute("aria-pressed", String(state.video && isYT));
+    el.btnBigVideo.classList.toggle("is-off", !isYT);
+    el.btnOrgan.setAttribute("aria-pressed", String(!isYT));
+    if (el.lnOrgan) el.lnOrgan.textContent = isYT ? "오르골 반주로 듣기" : "유튜브 원곡으로 듣기";
+    el.body.classList.toggle("big-video", isYT && state.video);
+    if (!isYT) hideFallback();
+  }
+
+  /* 재생 소스 바꾸기: 유튜브 원곡 ↔ 오르골 반주 */
+  function setSource(src, opts) {
+    opts = opts || {};
+    if (src !== "yt" && src !== "organ") src = "yt";
+    if (src === state.source) { applySource(); return; }
+    var wasPlaying = state.playing;
+    if (src === "organ") {
+      if (yt.player) { try { state.elapsed = yt.player.getCurrentTime() || state.elapsed; } catch (e) {} }
+      destroyYT();
+      state.source = "organ";
+      applySource();
+      if (wasPlaying || opts.play) {
+        state.elapsed = 0;
+        Engine.play(0);
+        setPlayingUI(true);
+      }
+    } else {
+      Engine.pause();
+      Engine.stopSources();
+      state.source = "yt";
+      applySource();
+      if (wasPlaying || opts.play) ytMount(currentSong(), true);
+    }
+    store.set("source", state.source);
+    if (!opts.silent) toast(src === "organ" ? "오르골 반주로 들어요" : "유튜브 원곡으로 들어요");
+  }
+
+  /* 영상 크게/작게 — 같은 플레이어를 키우기만 한다(재생 끊김 없음) */
+  function setBigVideo(on) {
+    if (state.source !== "yt") { toast("유튜브 원곡 모드에서 볼 수 있어요"); return; }
+    state.video = !!on;
+    applySource();
+    if (!state.video) { try { el.screenPlayer.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) {} }
   }
 
   /* ─────────── 이벤트 ─────────── */
@@ -947,13 +1039,15 @@
     toast(state.shuffle ? "랜덤 재생을 켰어요" : "랜덤 재생을 껐어요");
     if (state.shuffle) step(1);
   });
-  el.btnVideo.addEventListener("click", function () { setVideo(!state.video); });
+  el.btnBigVideo.addEventListener("click", function () { setBigVideo(!state.video); });
+  el.btnOrgan.addEventListener("click", function () { setSource(state.source === "organ" ? "yt" : "organ"); });
   el.btnTimerJump.addEventListener("click", function () {
     enterLull();
     setTimeout(function () { try { el.btnTimer.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {} }, 220);
   });
   el.nowbarPlay.addEventListener("click", function () { togglePlay(); });
   el.lnPlay.addEventListener("click", toggleLullPlay);
+  el.lnOrgan.addEventListener("click", function () { setSource(state.source === "organ" ? "yt" : "organ"); });
   el.lnPrev.addEventListener("click", function () { step(-1); revealLullNow(); });
   el.lnNext.addEventListener("click", function () { step(1); revealLullNow(); });
   el.lnFav.addEventListener("click", function () { toggleFav(); renderLullNow(); });
@@ -969,7 +1063,7 @@
   el.progress.querySelector(".bar").addEventListener("pointerdown", function (e) {
     var rect = e.currentTarget.getBoundingClientRect();
     var ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    if (state.video && yt.player && yt.ready) {
+    if (usingYT()) {
       var d = 0; try { d = yt.player.getDuration(); } catch (err) {}
       if (d) { try { yt.player.seekTo(ratio * d, true); } catch (err) {} }
       return;
@@ -1023,7 +1117,7 @@
 
   /* ─────────── 진행 루프 ─────────── */
   function tick() {
-    if (state.video && yt.player && yt.ready) {
+    if (usingYT()) {
       try {
         var t = yt.player.getCurrentTime() || 0;
         var d = yt.player.getDuration() || 0;
@@ -1077,6 +1171,7 @@
   /* ─────────── 시작 ─────────── */
   applyRepeat();
   applyShuffle();
+  applySource();
   renderSong();
   renderLullList();
   setView(location.hash === "#lull" ? "lull" : "home");

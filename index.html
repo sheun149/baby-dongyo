@@ -59,12 +59,12 @@
               <span class="art-note n2">♫</span>
             </div>
             <div class="video-stage" id="videoStage" hidden>
-              <div class="video-frame">
+              <div class="video-frame" id="videoFrame">
                 <div id="ytPlayer"></div>
-              </div>
-              <div class="video-fallback" id="videoFallback" hidden>
-                <p id="videoFallbackText">이 영상은 화면 안에서 재생할 수 없어요.</p>
-                <a class="btn-primary" id="btnYtOpen" href="#" target="_blank" rel="noopener">유튜브에서 열기</a>
+                <div class="video-fallback" id="videoFallback" hidden>
+                  <p id="videoFallbackText">이 곡은 화면 안에서 재생할 수 없어요.</p>
+                  <a class="btn-primary" id="btnYtOpen" href="#" target="_blank" rel="noopener">유튜브에서 열기</a>
+                </div>
               </div>
             </div>
           </div>
@@ -106,17 +106,18 @@
             </button>
           </div>
 
-          <div class="video-toggle">
-            <span class="vt-left">
-              <span class="vt-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10.5 21 8v8l-5-2.5z"/></svg>
-              </span>
-              <span class="vt-label">율동 영상</span>
-            </span>
-            <button class="switch" id="btnVideo" role="switch" aria-checked="false" aria-label="율동 영상 켜기"><span></span></button>
+          <div class="src-row">
+            <button class="src-chip" id="btnBigVideo" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="M16 10.5 21 8v8l-5-2.5z"/></svg>
+              영상 크게
+            </button>
+            <button class="src-chip" id="btnOrgan" aria-pressed="false">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
+              오르골 반주
+            </button>
           </div>
-          <div class="yt-link-row" id="ytLinkRow" hidden>
-            <a id="ytLink" href="#" target="_blank" rel="noopener">화면이 안 나오면 유튜브에서 바로 열기 ↗</a>
+          <div class="yt-link-row" id="ytLinkRow">
+            <a id="ytLink" href="#" target="_blank" rel="noopener">유튜브에서 바로 열기 ↗</a>
           </div>
         </article>
       </section>
@@ -136,6 +137,7 @@
         <!-- 자장가 가사 · 지금 듣는 곡 -->
         <article class="lull-now" id="lullNow">
           <div class="ln-head">
+            <div class="ln-video" id="lnVideo" hidden><div id="ytMiniLull"></div></div>
             <div class="ln-emoji" id="lnEmoji" aria-hidden="true">🌙</div>
             <div class="ln-title">
               <strong id="lnTitle">자장자장 우리 아기</strong>
@@ -165,6 +167,7 @@
               <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M15 5h2v14h-2zM5 5v14l9-7z"/></svg>
             </button>
           </div>
+          <button class="ln-mode" id="lnOrgan">오르골 반주로 듣기</button>
         </article>
 
         <div class="lull-sec-head">
@@ -249,7 +252,7 @@
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10"/><path d="m8 10.5 4 4 4-4"/><path d="M5 19h14"/></svg>
         홈 화면에 앱으로 설치
       </button>
-      <p class="sheet-note">오르골 반주로 재생돼요 · 율동 영상은 유튜브에서 불러옵니다</p>
+      <p class="sheet-note">유튜브 원곡으로 재생돼요 · 오르골 반주로도 들을 수 있어요</p>
     </div>
   </div>
 </div>
