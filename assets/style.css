@@ -514,6 +514,11 @@ body.theme-night .sheet-panel{box-shadow:0 -20px 60px -30px #000}
   .progress{margin-bottom:10px}
   .video-toggle{margin-top:12px;padding:10px 16px 10px 14px}
 }
+@media (max-height:800px){
+  .night-hero{display:none}
+  .screen-lull{padding-top:2px}
+  .ln-lyrics{max-height:170px}
+}
 @media (max-height:740px){
   .art{width:142px;height:142px}
   .art-emoji{font-size:58px}
