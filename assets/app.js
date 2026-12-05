@@ -651,9 +651,16 @@
     if (yt.apiReady) { try { cb(); } catch (e) {} }
   }
   function showFallback(msg) {
+    var s = currentSong();
     el.videoFallback.hidden = false;
     el.videoFallbackText.textContent = msg ||
       "이 영상은 화면 안에서 재생할 수 없어요. 아래 버튼으로 유튜브에서 열면 바로 볼 수 있어요.";
+    if (s) {
+      el.videoFallback.style.backgroundImage =
+        "linear-gradient(180deg,rgba(11,16,36,.55),rgba(11,16,36,.9)), url(https://i.ytimg.com/vi/" + s.yt + "/hqdefault.jpg)";
+      el.videoFallback.style.backgroundSize = "cover";
+      el.videoFallback.style.backgroundPosition = "center";
+    }
   }
   function destroyVideo() {
     yt.ready = false;
@@ -842,7 +849,7 @@
   applyShuffle();
   renderSong();
   renderLullList();
-  setView("home");
+  setView(location.hash === "#lull" ? "lull" : "home");
   paintTimer();
   el.timerBadge.hidden = true;
   requestAnimationFrame(tick);
