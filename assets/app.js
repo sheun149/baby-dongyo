@@ -970,7 +970,7 @@
     var wantSound = state.playing || yt.wantPlay;
     yt.wantPlay = false;
     if (wantSound) {
-      setSource("organ", { silent: true, play: true });
+      setSource("organ", { silent: true, play: true, persist: false });
       toast("유튜브 재생이 막혀 있어서 오르골 반주로 들려드려요");
     }
   }
@@ -1015,7 +1015,7 @@
       applySource();
       if (wasPlaying || opts.play) ytMount(currentSong(), true);
     }
-    store.set("source", state.source);
+    if (opts.persist !== false) store.set("source", state.source);
     if (!opts.silent) toast(src === "organ" ? "오르골 반주로 들어요" : "유튜브 원곡으로 들어요");
   }
 
