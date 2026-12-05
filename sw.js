@@ -1,5 +1,5 @@
 /* 아기 동요 50 — service worker */
-const CACHE = "dongyo-2026-12-05-v7";
+const CACHE = "dongyo-2026-12-05-v8";
 const ASSETS = [
   "./",
   "./index.html",

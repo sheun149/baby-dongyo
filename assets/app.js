@@ -226,7 +226,7 @@
     bell: function (when, freq, dur) {
       this.stats.mel++;
       this.voice(when, freq, dur, {
-        vel: 0.17, atk: 0.02, lp: 4600,
+        vel: 0.2, atk: 0.02, lp: 4600,
         rel: Math.max(0.8, Math.min(dur * 2.6, 3.4)),
         parts: [[1, "sine", 1], [2.002, "triangle", 0.13], [3.01, "sine", 0.04], [0.5, "sine", 0.06]]
       });
@@ -236,7 +236,7 @@
     arp: function (when, freq, dur, vel, pan) {
       this.stats.arp++;
       this.voice(when, freq, dur, {
-        vel: 0.055 * (vel || 1), atk: 0.012, lp: 2400, pan: pan || 0,
+        vel: 0.062 * (vel || 1), atk: 0.012, lp: 2400, pan: pan || 0,
         rel: Math.min(Math.max(dur, 0.3), 2.4),
         parts: [[1, "triangle", 1], [2, "sine", 0.22]]
       });
@@ -246,7 +246,7 @@
     bass: function (when, freq, dur, vel) {
       this.stats.bass++;
       this.voice(when, freq, dur, {
-        vel: 0.072 * (vel || 1), atk: 0.03, lp: 420,
+        vel: 0.08 * (vel || 1), atk: 0.03, lp: 420,
         rel: Math.min(Math.max(dur * 1.1, 0.45), 3.2),
         parts: [[1, "sine", 1], [2, "triangle", 0.18]]
       });
@@ -303,7 +303,7 @@
       this.loopsScheduled = Math.floor(start / this.mel.length);
       this.scheduledUntil = start;
       this.playing = true;
-      var target = song.k === "l" ? 0.62 : 0.6;
+      var target = song.k === "l" ? 0.76 : 0.82;
       var t0 = this.ctx.currentTime;
       this.master.gain.cancelScheduledValues(t0);
       this.master.gain.setValueAtTime(Math.max(this.master.gain.value, 0.0001), t0);
