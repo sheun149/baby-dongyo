@@ -363,6 +363,11 @@
 
   /* ─────────── 재생 ─────────── */
   function togglePlay() {
+    if (state.video && !yt.ready) {
+      var ss = currentSong();
+      if (ss) window.open("https://www.youtube.com/watch?v=" + ss.yt, "_blank", "noopener");
+      return;
+    }
     if (state.video && yt.player && yt.ready) {
       var st = -1;
       try { st = yt.player.getPlayerState(); } catch (e) {}

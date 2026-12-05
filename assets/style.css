@@ -387,7 +387,7 @@ body.theme-night .tab.is-active{color:#C9C7FF}
 
 /* ---------- toast ---------- */
 .toast{
-  position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translate(-50%,-12px);
+  position:fixed;left:50%;top:calc(140px + env(safe-area-inset-top));transform:translate(-50%,-12px);
   background:rgba(42,39,34,.94);color:#FFF9EC;font-size:13px;font-weight:600;
   padding:11px 20px;border-radius:999px;opacity:0;pointer-events:none;transition:all .3s;z-index:90;
   white-space:nowrap;max-width:90vw;
