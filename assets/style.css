@@ -362,7 +362,7 @@ body.theme-night .tab.is-active{color:#C9C7FF}
 }
 .search input{flex:1;border:0;background:none;font-size:14px;color:var(--ink);outline:none;font-family:inherit}
 .search input::placeholder{color:#BDB3A1}
-.chips{display:flex;gap:7px;overflow-x:auto;padding:12px 2px 10px;scrollbar-width:none}
+.chips{display:flex;gap:7px;overflow-x:auto;padding:12px 2px 13px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
 .chip{
   flex:none;padding:8px 14px;border-radius:999px;font-size:12.5px;font-weight:650;
@@ -412,13 +412,11 @@ body.theme-night .empty{color:#7C83B4}
 body.theme-night .sheet-panel{box-shadow:0 -20px 60px -30px #000}
 
 @media (min-width:520px){
-  body{overflow-y:auto}
-  .page{height:auto;min-height:100dvh;overflow:visible}
-  .app{height:auto;min-height:100dvh;padding-top:26px;padding-bottom:104px}
-  .main{min-height:540px}
-  .player-card{padding:28px 26px 24px;overflow:visible}
-  .lyrics{min-height:230px}
-  .screen-lull{padding-bottom:12px}
+  .app{padding-top:22px}
+  .player-card{padding:22px 26px 18px}
+  .art{width:162px;height:162px;border-radius:28px}
+  .art-emoji{font-size:68px}
+  .lyrics{min-height:120px}
 }
 @media (max-height:860px){
   .player-card{padding:18px 18px 14px}
