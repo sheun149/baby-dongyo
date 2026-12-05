@@ -1,0 +1,24 @@
+{
+  "name": "아기 동요 50 — 따라 부르는 동요와 자장가",
+  "short_name": "아기 동요 50",
+  "description": "아기에게 틀어놓고 가사를 보며 따라 부르는 동요 39곡과 자장가 11곡. 오르골 반주, 율동 영상, 취침 타이머.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#FFFDF8",
+  "theme_color": "#FFF9EC",
+  "categories": ["kids", "music", "education"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "자장가 모아보기", "short_name": "자장가", "url": "./index.html#lull", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
