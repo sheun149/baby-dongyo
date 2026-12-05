@@ -733,7 +733,7 @@
     if (!s || !el.lullNow) return;
     el.lnEmoji.textContent = s.emoji;
     el.lnTitle.textContent = s.t;
-    el.lnMeta.textContent = s.who + " · 자장가";
+    el.lnMeta.textContent = s.who;
     el.lnFav.setAttribute("aria-pressed", favs.has(s.id) ? "true" : "false");
     el.lnDur.textContent = fmt(songTotal(s));
     el.lnCur.textContent = fmt(state.elapsed);
