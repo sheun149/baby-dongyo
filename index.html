@@ -133,19 +133,55 @@
           </div>
         </div>
 
+        <!-- 자장가 가사 · 지금 듣는 곡 -->
+        <article class="lull-now" id="lullNow">
+          <div class="ln-head">
+            <div class="ln-emoji" id="lnEmoji" aria-hidden="true">🌙</div>
+            <div class="ln-title">
+              <strong id="lnTitle">자장자장 우리 아기</strong>
+              <span id="lnMeta">전래 자장가 · 자장가</span>
+            </div>
+            <button class="ln-expand" id="lnExpand" aria-expanded="false">가사 크게</button>
+            <button class="ln-fav" id="lnFav" aria-pressed="false" aria-label="찜하기">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.6-7-9.3A4 4 0 0 1 12 8a4 4 0 0 1 7 2.7C19 15.4 12 20 12 20Z"/></svg>
+            </button>
+          </div>
+
+          <div class="ln-progress">
+            <div class="bar"><div class="fill" id="lnFill"></div></div>
+            <div class="times"><span id="lnCur">0:00</span><span id="lnDur">0:00</span></div>
+          </div>
+
+          <div class="ln-lyrics" id="lnLyrics" aria-live="polite" aria-label="자장가 가사"></div>
+
+          <div class="ln-controls">
+            <button class="ln-skip" id="lnPrev" aria-label="이전 자장가">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M7 5h2v14H7zM19 5v14l-9-7z"/></svg>
+            </button>
+            <button class="ln-play" id="lnPlay" aria-label="재생">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5.2v13.6L19 12z"/></svg>
+            </button>
+            <button class="ln-skip" id="lnNext" aria-label="다음 자장가">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M15 5h2v14h-2zM5 5v14l9-7z"/></svg>
+            </button>
+          </div>
+        </article>
+
         <ul class="lull-list" id="lullList"></ul>
 
-        <div class="timer-panel">
+        <div class="timer-panel" id="timerPanel">
           <div class="timer-head">
             <span class="timer-title">취침 타이머</span>
             <span class="timer-remain" id="timerRemain" hidden>00:00</span>
           </div>
-          <div class="timer-chips" id="timerChips">
-            <button data-min="10">10</button><button data-min="20">20</button>
-            <button data-min="30" class="is-active">30</button><button data-min="40">40</button>
-            <button data-min="50">50</button><button data-min="60">60</button>
+          <div class="timer-row">
+            <div class="timer-chips" id="timerChips">
+              <button data-min="10">10</button><button data-min="20">20</button>
+              <button data-min="30" class="is-active">30</button><button data-min="40">40</button>
+              <button data-min="50">50</button><button data-min="60">60</button>
+            </div>
+            <button class="timer-btn" id="btnTimer">시작</button>
           </div>
-          <button class="timer-btn" id="btnTimer">타이머 시작</button>
         </div>
       </section>
     </main>
@@ -217,6 +253,7 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="assets/songs.js"></script>
+<script src="assets/chords.js"></script>
 <script src="assets/app.js"></script>
 </body>
 </html>

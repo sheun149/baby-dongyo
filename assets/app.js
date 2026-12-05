@@ -68,11 +68,72 @@
     return m + ":" + (s < 10 ? "0" : "") + s;
   }
 
-  /* ─────────── 오르골 엔진 ─────────── */
+  /* ─────────── 화음 데이터 ─────────── */
+  var PITCH = { C: 0, "C#": 1, Db: 1, D: 2, "D#": 3, Eb: 3, E: 4, F: 5, "F#": 6, Gb: 6, G: 7, "G#": 8, Ab: 8, A: 9, "A#": 10, Bb: 10, B: 11 };
+  var CHORD_DATA = window.SONG_CHORDS || {};
+
+  function midiFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+
+  /* 코드 이름 → 화음 음(midi). 멜로디(c4~a5)보다 아래에서 울리도록 3옥타브에 둔다. */
+  function chordMidi(name, quality) {
+    var pc = PITCH[name];
+    if (pc == null) pc = 0;
+    var base = 48 + pc;
+    if (base > 59) base -= 12;
+    var third = quality === "min" ? 3 : 4;
+    return [base, base + third, base + 7, base + 12];
+  }
+
+  function progOf(song) {
+    var d = CHORD_DATA[song.id];
+    return d && d.prog && d.prog.length ? d.prog : [["C", "maj", 4]];
+  }
+
+  /* 곡 한 바퀴에 맞춘 반주(베이스 + 아르페지오) 이벤트 */
+  function getAcc(song) {
+    if (song._acc) return song._acc;
+    var beat = 60 / (song.bpm || 108);
+    var lull = song.k === "l";
+    var ev = [], tb = 0;
+    progOf(song).forEach(function (seg) {
+      var tones = chordMidi(seg[0], seg[1]);
+      var len = Math.max(1, seg[2] || 4);
+      if (lull) {
+        // 자장가: 낮게 깔리는 베이스 + 느린 오르골 아르페지오(4분음표)
+        ev.push({ t: tb * beat, dur: len * beat * 0.94, midi: tones[0], vel: 0.9, type: "bass" });
+        var q = Math.round(len);
+        for (var i = 0; i < q; i++) {
+          var idx = [0, 2, 3, 2][i % 4];
+          ev.push({
+            t: (tb + i) * beat, dur: beat * 2.6, midi: tones[idx],
+            vel: i === 0 ? 0.85 : 0.58, type: "arp", pan: i % 2 ? 0.16 : -0.16
+          });
+        }
+      } else {
+        // 동요: 통통 튀는 베이스 + 8분음표 아르페지오
+        ev.push({ t: tb * beat, dur: beat * 0.85, midi: tones[0], vel: 1, type: "bass" });
+        if (len >= 4) ev.push({ t: (tb + 2) * beat, dur: beat * 0.7, midi: tones[0], vel: 0.62, type: "bass" });
+        var steps = Math.round(len * 2);
+        var pat = [0, 2, 1, 3, 2, 1, 2, 1];
+        for (i = 0; i < steps; i++) {
+          ev.push({
+            t: (tb + i * 0.5) * beat, dur: beat * 0.85, midi: tones[pat[i % 8]],
+            vel: i % 4 === 0 ? 0.9 : 0.55, type: "arp", pan: i % 2 ? 0.18 : -0.18
+          });
+        }
+      }
+      tb += len;
+    });
+    song._acc = { events: ev, length: tb * beat };
+    return song._acc;
+  }
+
+  /* ─────────── 오르골 엔진 (멜로디 + 화음 반주) ─────────── */
   var Engine = {
-    ctx: null, master: null, delay: null, wet: null,
+    ctx: null, master: null, shelf: null, dry: null, wet: null, conv: null, delay: null, dWet: null,
     playing: false, startCtx: 0, offset: 0, timer: null, srcs: [],
-    song: null, mel: null, totalVal: 0, loopsScheduled: 0, scheduledUntil: 0,
+    song: null, mel: null, acc: null, totalVal: 0, loopsScheduled: 0, scheduledUntil: 0,
+    stats: { mel: 0, arp: 0, bass: 0 },
 
     init: function () {
       if (this.ctx) return;
@@ -80,58 +141,142 @@
       if (!C) return;
       this.ctx = new C();
       var ctx = this.ctx;
+
       this.master = ctx.createGain();
       this.master.gain.value = 0.0001;
       var shelf = ctx.createBiquadFilter();
-      shelf.type = "highshelf"; shelf.frequency.value = 5200; shelf.gain.value = -4;
-      this.delay = ctx.createDelay(1.2);
-      this.delay.delayTime.value = 0.27;
-      var fb = ctx.createGain(); fb.gain.value = 0.22;
-      var damp = ctx.createBiquadFilter(); damp.type = "lowpass"; damp.frequency.value = 2400;
-      this.wet = ctx.createGain(); this.wet.gain.value = 0.2;
+      shelf.type = "highshelf"; shelf.frequency.value = 6200; shelf.gain.value = -3;
+      this.shelf = shelf;
+      this.master.connect(shelf);
+
+      this.dry = ctx.createGain(); this.dry.gain.value = 1;
+      shelf.connect(this.dry); this.dry.connect(ctx.destination);
+
+      // 부드러운 잔향 — 짧은 노이즈 임펄스로 만든 리버브
+      this.conv = ctx.createConvolver();
+      this.conv.buffer = this.makeIR(2.5, 2.7);
+      this.wet = ctx.createGain(); this.wet.gain.value = 0.32;
+      shelf.connect(this.conv); this.conv.connect(this.wet); this.wet.connect(ctx.destination);
+
+      // 은은한 딜레이(오르골 여운)
+      this.delay = ctx.createDelay(1.0);
+      this.delay.delayTime.value = 0.26;
+      var fb = ctx.createGain(); fb.gain.value = 0.16;
+      var damp = ctx.createBiquadFilter(); damp.type = "lowpass"; damp.frequency.value = 1900;
+      this.dWet = ctx.createGain(); this.dWet.gain.value = 0.1;
+      shelf.connect(this.delay);
       this.delay.connect(damp); damp.connect(fb); fb.connect(this.delay);
-      this.delay.connect(this.wet); this.wet.connect(this.master);
-      this.master.connect(shelf); shelf.connect(ctx.destination);
+      this.delay.connect(this.dWet); this.dWet.connect(ctx.destination);
     },
 
-    bell: function (when, freq, dur) {
+    makeIR: function (seconds, decay) {
+      var ctx = this.ctx, rate = ctx.sampleRate;
+      var len = Math.max(1, Math.floor(rate * seconds));
+      var buf = ctx.createBuffer(2, len, rate);
+      for (var ch = 0; ch < 2; ch++) {
+        var d = buf.getChannelData(ch), last = 0;
+        for (var i = 0; i < len; i++) {
+          var t = i / len;
+          var white = Math.random() * 2 - 1;
+          last = last * 0.72 + white * 0.28;
+          d[i] = last * Math.pow(1 - t, decay);
+        }
+      }
+      return buf;
+    },
+
+    /* 부드러운 어택/긴 여운을 가진 기본 음색 */
+    voice: function (when, freq, dur, o) {
       var ctx = this.ctx;
-      if (!freq) return;
+      if (!ctx || !freq) return;
+      o = o || {};
       var g = ctx.createGain();
       var f = ctx.createBiquadFilter();
-      f.type = "lowpass"; f.frequency.value = 3800;
-      var o1 = ctx.createOscillator(); o1.type = "sine"; o1.frequency.value = freq;
-      var o2 = ctx.createOscillator(); o2.type = "triangle"; o2.frequency.value = freq * 2.002;
-      var g2 = ctx.createGain(); g2.gain.value = 0.16;
-      var o3 = ctx.createOscillator(); o3.type = "sine"; o3.frequency.value = freq / 2;
-      var g3 = ctx.createGain(); g3.gain.value = 0.1;
-      var peak = 0.22;
-      var rel = Math.max(0.5, Math.min(dur * 1.9, 2.3));
+      f.type = "lowpass"; f.frequency.value = o.lp || 3400; f.Q.value = 0.4;
+      var pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      if (pan) pan.pan.value = o.pan || 0;
+      var peak = Math.max(0.0006, o.vel || 0.15);
+      var atk = o.atk || 0.016;
+      var rel = Math.max(0.2, o.rel || Math.min(dur * 2, 2.4));
       g.gain.setValueAtTime(0.0001, when);
-      g.gain.exponentialRampToValueAtTime(peak, when + 0.012);
+      g.gain.exponentialRampToValueAtTime(peak, when + atk);
       g.gain.exponentialRampToValueAtTime(0.0006, when + rel);
-      o1.connect(f); o2.connect(g2); g2.connect(f); o3.connect(g3); g3.connect(f);
-      f.connect(g); g.connect(this.master); g.connect(this.delay);
-      [o1, o2, o3].forEach(function (o) { try { o.start(when); o.stop(when + rel + 0.1); } catch (e) {} });
-      this.srcs.push(o1, o2, o3);
-      if (this.srcs.length > 300) this.srcs.splice(0, 150);
+      f.connect(g);
+      if (pan) { g.connect(pan); pan.connect(this.master); }
+      else g.connect(this.master);
+
+      var parts = o.parts || [[1, "sine", 1]];
+      var oscs = [];
+      for (var i = 0; i < parts.length; i++) {
+        var p = parts[i];
+        var osc = ctx.createOscillator();
+        osc.type = p[1];
+        osc.frequency.value = freq * p[0];
+        var pg = ctx.createGain(); pg.gain.value = p[2];
+        osc.connect(pg); pg.connect(f);
+        oscs.push(osc);
+      }
+      var stopAt = when + rel + 0.15;
+      oscs.forEach(function (osc) { try { osc.start(when); osc.stop(stopAt); } catch (e) {} });
+      this.srcs.push.apply(this.srcs, oscs);
+      if (this.srcs.length > 600) this.srcs.splice(0, 300);
+    },
+
+    /* 멜로디: 부드러운 벨/일렉트릭 피아노 */
+    bell: function (when, freq, dur) {
+      this.stats.mel++;
+      this.voice(when, freq, dur, {
+        vel: 0.17, atk: 0.02, lp: 4600,
+        rel: Math.max(0.8, Math.min(dur * 2.6, 3.4)),
+        parts: [[1, "sine", 1], [2.002, "triangle", 0.13], [3.01, "sine", 0.04], [0.5, "sine", 0.06]]
+      });
+    },
+
+    /* 반주 아르페지오: 맑고 둥근 톤 */
+    arp: function (when, freq, dur, vel, pan) {
+      this.stats.arp++;
+      this.voice(when, freq, dur, {
+        vel: 0.055 * (vel || 1), atk: 0.012, lp: 2400, pan: pan || 0,
+        rel: Math.min(Math.max(dur, 0.3), 2.4),
+        parts: [[1, "triangle", 1], [2, "sine", 0.22]]
+      });
+    },
+
+    /* 저음 베이스: 따뜻한 받침 */
+    bass: function (when, freq, dur, vel) {
+      this.stats.bass++;
+      this.voice(when, freq, dur, {
+        vel: 0.072 * (vel || 1), atk: 0.03, lp: 420,
+        rel: Math.min(Math.max(dur * 1.1, 0.45), 3.2),
+        parts: [[1, "sine", 1], [2, "triangle", 0.18]]
+      });
     },
 
     pump: function () {
       if (!this.playing) return;
-      var ctx = this.ctx, mel = this.mel;
+      var ctx = this.ctx, mel = this.mel, acc = this.acc;
       if (!ctx || !mel) return;
       var elapsed = ctx.currentTime - this.startCtx;
-      var horizon = elapsed + 1.1;
+      var horizon = elapsed + 1.2;
       var guard = 0;
-      while (this.scheduledUntil < horizon && this.scheduledUntil < this.totalVal && guard++ < 80) {
+      while (this.scheduledUntil < horizon && this.scheduledUntil < this.totalVal && guard++ < 60) {
         var loopStart = this.loopsScheduled * mel.length;
         var loopEnd = Math.min(loopStart + mel.length, this.totalVal);
-        for (var i = 0; i < mel.notes.length; i++) {
+        var i;
+        for (i = 0; i < mel.notes.length; i++) {
           var n = mel.notes[i];
           var at = loopStart + n.t;
-          if (at >= this.scheduledUntil && at < loopEnd) {
-            this.bell(this.startCtx + at, n.f, n.d);
+          if (at >= this.scheduledUntil && at < loopEnd) this.bell(this.startCtx + at, n.f, n.d);
+        }
+        if (acc) {
+          for (i = 0; i < acc.events.length; i++) {
+            var a = acc.events[i];
+            var at2 = loopStart + a.t;
+            if (at2 >= this.scheduledUntil && at2 < loopEnd) {
+              var when = this.startCtx + at2;
+              if (a.type === "bass") this.bass(when, midiFreq(a.midi), a.dur, a.vel);
+              else this.arp(when, midiFreq(a.midi), a.dur, a.vel, a.pan);
+            }
           }
         }
         this.loopsScheduled++;
@@ -148,6 +293,8 @@
       if (!this.playing) this.stopSources();
       this.song = song;
       this.mel = getMel(song);
+      this.acc = getAcc(song);
+      this.stats = { mel: 0, arp: 0, bass: 0 };
       this.totalVal = songTotal(song);
       var start = (fromSec == null ? state.elapsed : fromSec) || 0;
       if (start >= this.totalVal - 0.15) start = 0;
@@ -156,7 +303,7 @@
       this.loopsScheduled = Math.floor(start / this.mel.length);
       this.scheduledUntil = start;
       this.playing = true;
-      var target = song.k === "l" ? 0.5 : 0.62;
+      var target = song.k === "l" ? 0.62 : 0.6;
       var t0 = this.ctx.currentTime;
       this.master.gain.cancelScheduledValues(t0);
       this.master.gain.setValueAtTime(Math.max(this.master.gain.value, 0.0001), t0);
@@ -164,7 +311,7 @@
       this.pump();
       clearInterval(this.timer);
       var self = this;
-      this.timer = setInterval(function () { self.pump(); }, 240);
+      this.timer = setInterval(function () { self.pump(); }, 200);
       state.playing = true;
     },
 
@@ -178,10 +325,10 @@
         var t = this.ctx.currentTime;
         this.master.gain.cancelScheduledValues(t);
         this.master.gain.setValueAtTime(Math.max(this.master.gain.value, 0.0001), t);
-        this.master.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+        this.master.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
       }
       var self = this;
-      setTimeout(function () { if (!self.playing) self.stopSources(); }, 200);
+      setTimeout(function () { if (!self.playing) self.stopSources(); }, 260);
     },
 
     stopSources: function () {
@@ -242,6 +389,19 @@
     tabAll: $("#tabAll"),
     tabLull: $("#tabLull"),
     lullList: $("#lullList"),
+    lullNow: $("#lullNow"),
+    lnEmoji: $("#lnEmoji"),
+    lnTitle: $("#lnTitle"),
+    lnMeta: $("#lnMeta"),
+    lnLyrics: $("#lnLyrics"),
+    lnFill: $("#lnFill"),
+    lnCur: $("#lnCur"),
+    lnDur: $("#lnDur"),
+    lnPlay: $("#lnPlay"),
+    lnPrev: $("#lnPrev"),
+    lnNext: $("#lnNext"),
+    lnFav: $("#lnFav"),
+    lnExpand: $("#lnExpand"),
     timerChips: $("#timerChips"),
     btnTimer: $("#btnTimer"),
     timerRemain: $("#timerRemain"),
@@ -287,7 +447,12 @@
     var url = "https://www.youtube.com/watch?v=" + s.yt;
     el.ytLink.href = url;
     el.btnYtOpen.href = url;
-    renderLyrics(s);
+    viewPlayer.root = el.lyrics; viewPlayer.last = -1;
+    viewLull.root = el.lnLyrics; viewLull.last = -1;
+    buildLyrics(el.lyrics, s);
+    buildLyrics(el.lnLyrics, s);
+    renderLullNow();
+    paintLyric(0, songTotal(s));
     el.tDur.textContent = fmt(songTotal(s));
     el.tCur.textContent = fmt(state.elapsed);
     paintProgress(state.elapsed, songTotal(s));
@@ -299,8 +464,11 @@
     }
   }
 
-  var lastLine = -1;
-  function renderLyrics(s) {
+  var viewPlayer = { root: null, last: -1 };
+  var viewLull = { root: null, last: -1 };
+
+  function buildLyrics(root, s) {
+    if (!root) return;
     var frag = document.createDocumentFragment();
     s.ly.forEach(function (line, i) {
       var p = document.createElement("p");
@@ -310,20 +478,19 @@
       p.textContent = gap ? "" : line;
       frag.appendChild(p);
     });
-    el.lyrics.innerHTML = "";
-    el.lyrics.appendChild(frag);
-    el.lyrics.scrollTop = 0;
-    lastLine = -1;
-    paintLyric(0, songTotal(s));
+    root.innerHTML = "";
+    root.appendChild(frag);
+    root.scrollTop = 0;
   }
 
-  function paintLyric(elapsed, total) {
+  function paintView(view, elapsed, total) {
     var s = currentSong();
-    if (!s || !el.lyrics.children.length) return;
+    var root = view.root;
+    if (!s || !root || !root.children.length || !total) return;
     var lines = s.ly.length;
     var idx = Math.min(lines - 1, Math.max(0, Math.floor((elapsed / total) * lines)));
-    if (idx === lastLine) return;
-    var nodes = el.lyrics.children;
+    if (idx === view.last) return;
+    var nodes = root.children;
     for (var i = 0; i < nodes.length; i++) {
       nodes[i].classList.remove("is-current");
       nodes[i].classList.toggle("is-past", i < idx);
@@ -332,11 +499,16 @@
     if (cur) {
       cur.classList.add("is-current");
       var cRect = cur.getBoundingClientRect();
-      var lRect = el.lyrics.getBoundingClientRect();
-      var top = el.lyrics.scrollTop + (cRect.top - lRect.top) - el.lyrics.clientHeight / 2 + cRect.height / 2;
-      try { el.lyrics.scrollTo({ top: Math.max(0, top), behavior: "smooth" }); } catch (e) {}
+      var lRect = root.getBoundingClientRect();
+      var top = root.scrollTop + (cRect.top - lRect.top) - root.clientHeight / 2 + cRect.height / 2;
+      try { root.scrollTo({ top: Math.max(0, top), behavior: "smooth" }); } catch (e) {}
     }
-    lastLine = idx;
+    view.last = idx;
+  }
+
+  function paintLyric(elapsed, total) {
+    if (state.view === "lull") paintView(viewLull, elapsed, total);
+    else paintView(viewPlayer, elapsed, total);
   }
 
   function paintProgress(elapsed, total) {
@@ -346,6 +518,9 @@
     el.tCur.textContent = fmt(elapsed);
     el.tDur.textContent = fmt(total);
     el.nowbarFill.style.width = pct + "%";
+    if (el.lnFill) el.lnFill.style.width = pct + "%";
+    if (el.lnCur) el.lnCur.textContent = fmt(elapsed);
+    if (el.lnDur) el.lnDur.textContent = fmt(total);
   }
 
   function setPlayingUI(on) {
@@ -355,14 +530,22 @@
     if (ip) { if (on) ip.setAttribute("hidden", ""); else ip.removeAttribute("hidden"); }
     if (ipa) { if (on) ipa.removeAttribute("hidden"); else ipa.setAttribute("hidden", ""); }
     el.btnPlay.setAttribute("aria-label", on ? "일시정지" : "재생");
-    el.nowbarPlay.innerHTML = on
-      ? '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1.4"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.4"/></svg>'
-      : '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5.2v13.6L19 12z"/></svg>';
+    var iconPause = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1.4"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.4"/></svg>';
+    var iconPlay = '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><path d="M8 5.2v13.6L19 12z"/></svg>';
+    el.nowbarPlay.innerHTML = on ? iconPause : iconPlay;
+    if (el.lnPlay) {
+      el.lnPlay.innerHTML = on
+        ? '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><rect x="7" y="5" width="3.6" height="14" rx="1.4"/><rect x="13.4" y="5" width="3.6" height="14" rx="1.4"/></svg>'
+        : '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5.2v13.6L19 12z"/></svg>';
+      el.lnPlay.setAttribute("aria-label", on ? "일시정지" : "재생");
+    }
+    if (el.lullNow) el.lullNow.classList.toggle("is-on", on);
     renderLullList();
   }
 
   /* ─────────── 재생 ─────────── */
   function togglePlay() {
+    if (state.view === "lull") { toggleLullPlay(); return; }
     if (state.video && !yt.ready) {
       var ss = currentSong();
       if (ss) window.open("https://www.youtube.com/watch?v=" + ss.yt, "_blank", "noopener");
@@ -481,7 +664,10 @@
     if (meta) meta.setAttribute("content", isLull ? "#0E1329" : "#FFF9EC");
     if (isLull) {
       if (yt.player) { try { yt.player.pauseVideo(); } catch (e) {} }
-      renderLullList(); updateNowbar();
+      renderLullList(); renderLullNow(); updateNowbar();
+      var tot = songTotal(currentSong());
+      paintProgress(state.elapsed, tot);
+      paintLyric(state.elapsed, tot);
     }
     else if (state.video) mountVideo(currentSong());
     try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) {}
@@ -518,14 +704,43 @@
           : '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.2v13.6L19 12z"/></svg>') +
         "</button>";
       li.addEventListener("click", function () {
-        if (isCur) { togglePlay(); setPlayingUI(state.playing); return; }
+        if (isCur) { toggleLullPlay(); return; }
         state.mode = "l";
         playSong(id);
+        revealLullNow();
       });
       frag.appendChild(li);
     });
     el.lullList.innerHTML = "";
     el.lullList.appendChild(frag);
+  }
+
+  /* ─────────── 자장가 가사 패널 ─────────── */
+  function renderLullNow() {
+    var s = currentSong();
+    if (!s || !el.lullNow) return;
+    el.lnEmoji.textContent = s.emoji;
+    el.lnTitle.textContent = s.t;
+    el.lnMeta.textContent = s.who + " · 자장가";
+    el.lnFav.setAttribute("aria-pressed", favs.has(s.id) ? "true" : "false");
+    el.lnDur.textContent = fmt(songTotal(s));
+    el.lnCur.textContent = fmt(state.elapsed);
+  }
+
+  function revealLullNow() {
+    if (!el.lullNow) return;
+    try { el.lullNow.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {}
+  }
+
+  function toggleLullPlay() {
+    if (Engine.playing) {
+      Engine.pause();
+      setPlayingUI(false);
+      paintProgress(state.elapsed, songTotal(currentSong()));
+    } else {
+      Engine.play(state.elapsed);
+      setPlayingUI(true);
+    }
   }
 
   function updateNowbar() {
@@ -542,7 +757,7 @@
     if (!timer.running) {
       el.timerRemain.hidden = true;
       el.timerBadge.hidden = true;
-      el.btnTimer.textContent = "타이머 시작";
+      el.btnTimer.textContent = "시작";
       el.btnTimer.classList.remove("is-running");
       return;
     }
@@ -551,7 +766,7 @@
     el.timerBadge.hidden = false;
     el.timerRemain.textContent = fmt(left);
     el.timerBadge.textContent = fmt(left);
-    el.btnTimer.textContent = "타이머 취소";
+    el.btnTimer.textContent = "취소";
     el.btnTimer.classList.add("is-running");
   }
   function startTimer(min) {
@@ -738,6 +953,16 @@
     setTimeout(function () { try { el.btnTimer.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (e) {} }, 220);
   });
   el.nowbarPlay.addEventListener("click", function () { togglePlay(); });
+  el.lnPlay.addEventListener("click", toggleLullPlay);
+  el.lnPrev.addEventListener("click", function () { step(-1); revealLullNow(); });
+  el.lnNext.addEventListener("click", function () { step(1); revealLullNow(); });
+  el.lnFav.addEventListener("click", function () { toggleFav(); renderLullNow(); });
+  el.lnExpand.addEventListener("click", function () {
+    var on = el.lullNow.classList.toggle("is-expanded");
+    el.screenLull.classList.toggle("lyrics-focus", on);
+    el.lnExpand.textContent = on ? "가사 접기" : "가사 크게";
+    el.lnExpand.setAttribute("aria-expanded", String(on));
+  });
   el.tabAll.addEventListener("click", function () { setView("home"); });
   el.tabLull.addEventListener("click", enterLull);
 
@@ -860,5 +1085,5 @@
   requestAnimationFrame(tick);
 
   /* 진단용 (재생 엔진 상태 확인) */
-  window.__dongyo = { engine: Engine, state: state, songs: SONGS };
+  window.__dongyo = { engine: Engine, state: state, songs: SONGS, getAcc: getAcc, progOf: progOf, chordMidi: chordMidi, midiFreq: midiFreq };
 })();
