@@ -858,4 +858,7 @@
   paintTimer();
   el.timerBadge.hidden = true;
   requestAnimationFrame(tick);
+
+  /* 진단용 (재생 엔진 상태 확인) */
+  window.__dongyo = { engine: Engine, state: state, songs: SONGS };
 })();
