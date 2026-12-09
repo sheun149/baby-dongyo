@@ -1231,5 +1231,5 @@
   requestAnimationFrame(tick);
 
   /* 진단용 (재생 엔진 상태 확인) */
-  window.__dongyo = { engine: Engine, state: state, songs: SONGS, getAcc: getAcc, progOf: progOf, chordMidi: chordMidi, midiFreq: midiFreq };
+  window.__dongyo = { engine: Engine, state: state, songs: SONGS, getAcc: getAcc, progOf: progOf, chordMidi: chordMidi, midiFreq: midiFreq, lyricIndex: lyricIndex, lyricTiming: lyricTiming };
 })();
