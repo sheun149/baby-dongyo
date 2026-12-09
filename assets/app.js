@@ -6,6 +6,7 @@
   var byId = {};
   SONGS.forEach(function (s) { byId[s.id] = s; });
   var ALL_IDS = SONGS.map(function (s) { return s.id; });
+  var DONGYO_IDS = SONGS.filter(function (s) { return s.k === "d"; }).map(function (s) { return s.id; });
   var LULL_IDS = SONGS.filter(function (s) { return s.k === "l"; }).map(function (s) { return s.id; });
 
   function $(sel, root) { return (root || document).querySelector(sel); }
@@ -67,6 +68,48 @@
     sec = Math.max(0, Math.round(sec || 0));
     var m = Math.floor(sec / 60), s = sec % 60;
     return m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  function playTotal(s) { return (state.source === "yt" && s && s.len) ? s.len : songTotal(s); }
+
+  /* ─────────── 가사 싱크 ───────────
+     예전에는 곡 길이를 가사 줄 수로 똑같이 나눠서(elapsed/total*줄수) 앞 전주·뒤 후주와
+     줄마다 다른 길이를 무시했기 때문에 가사가 노래보다 먼저/늦게 넘어갔다.
+     지금은 ① 노래가 시작되는 지점(off)과 끝나는 지점(len-out)을 두고
+              ② 그 사이를 줄 길이(글자 수)에 비례해 나누고
+              ③ 빈 줄은 간주로 보고 조금 길게 잡는다.
+     곡별로 songs.js 에 off / out / rep(가사가 반복되는 횟수)를 넣으면 그 값이 우선한다. */
+  function lyricTiming(s, total, reps) {
+    var dur = total || s.len || songTotal(s);
+    reps = Math.max(1, reps || s.rep || 1);
+    var key = "_lt" + Math.round(dur) + "_" + reps;
+    if (s[key]) return s[key];
+    var start = s.off != null ? s.off : (s.k === "l" ? 5 : 1.2);
+    var out = s.out != null ? s.out : (s.k === "l" ? 4.5 : 2.2);
+    if (dur < 40) { start = Math.min(start, dur * 0.06); out = Math.min(out, dur * 0.06); }
+    var end = Math.max(start + 6, dur - out);
+    var weights = s.ly.map(function (line) {
+      var chars = line.replace(/\s/g, "").length;
+      return line.trim() === "" ? 2.2 : Math.max(1.2, chars / 8);
+    });
+    var sum = weights.reduce(function (a, b) { return a + b; }, 0) || 1;
+    var cum = [], acc = 0;
+    weights.forEach(function (w) { cum.push(acc); acc += w / sum; });
+    s[key] = { start: start, end: end, reps: reps, cum: cum, pass: (end - start) / reps };
+    return s[key];
+  }
+
+  function lyricIndex(s, t, total) {
+    // 오르골 반주는 멜로디가 처음부터 끝까지 한 번 흐르므로 반복 없이(rep 1) 맞춘다.
+    var reps = state.source === "yt" ? null : 1;
+    var lt = lyricTiming(s, total, reps);
+    var n = s.ly.length;
+    if (!n) return -1;
+    if (t < lt.start) return -1;
+    if (t >= lt.end) return n - 1;
+    var r = ((t - lt.start) % lt.pass) / lt.pass;
+    for (var i = n - 1; i >= 0; i--) if (r >= lt.cum[i]) return i;
+    return 0;
   }
 
   /* ─────────── 화음 데이터 ─────────── */
@@ -435,7 +478,7 @@
   }
 
   /* ─────────── 상태 helpers ─────────── */
-  function queue() { return state.mode === "l" ? LULL_IDS : ALL_IDS; }
+  function queue() { return state.mode === "l" ? LULL_IDS : DONGYO_IDS; }
   function currentSong() { return byId[state.currentId]; }
 
   /* ─────────── 렌더 ─────────── */
@@ -459,10 +502,10 @@
     buildLyrics(el.lyrics, s);
     buildLyrics(el.lnLyrics, s);
     renderLullNow();
-    paintLyric(0, songTotal(s));
-    el.tDur.textContent = fmt(songTotal(s));
+    paintLyric(0, (state.source === "yt" && s.len) ? s.len : songTotal(s));
+    el.tDur.textContent = fmt((state.source === "yt" && s.len) ? s.len : songTotal(s));
     el.tCur.textContent = fmt(state.elapsed);
-    paintProgress(state.elapsed, songTotal(s));
+    paintProgress(state.elapsed, (state.source === "yt" && s.len) ? s.len : songTotal(s));
     updateNowbar();
     applySource();
     if (state.source === "yt" && state.playing) ytMount(s, true);
@@ -494,22 +537,23 @@
   function paintView(view, elapsed, total) {
     var s = currentSong();
     var root = view.root;
-    if (!s || !root || !root.children.length || !total) return;
-    var lines = s.ly.length;
-    var idx = Math.min(lines - 1, Math.max(0, Math.floor((elapsed / total) * lines)));
+    if (!s || !root || !root.children.length) return;
+    var idx = lyricIndex(s, elapsed, total);
     if (idx === view.last) return;
     var nodes = root.children;
     for (var i = 0; i < nodes.length; i++) {
       nodes[i].classList.remove("is-current");
-      nodes[i].classList.toggle("is-past", i < idx);
+      nodes[i].classList.toggle("is-past", idx >= 0 && i < idx);
     }
-    var cur = nodes[idx];
-    if (cur) {
-      cur.classList.add("is-current");
-      var cRect = cur.getBoundingClientRect();
-      var lRect = root.getBoundingClientRect();
-      var top = root.scrollTop + (cRect.top - lRect.top) - root.clientHeight / 2 + cRect.height / 2;
-      try { root.scrollTo({ top: Math.max(0, top), behavior: "smooth" }); } catch (e) {}
+    if (idx >= 0) {
+      var cur = nodes[idx];
+      if (cur) {
+        cur.classList.add("is-current");
+        var cRect = cur.getBoundingClientRect();
+        var lRect = root.getBoundingClientRect();
+        var top = root.scrollTop + (cRect.top - lRect.top) - root.clientHeight / 2 + cRect.height / 2;
+        try { root.scrollTo({ top: Math.max(0, top), behavior: "smooth" }); } catch (e) {}
+      }
     }
     view.last = idx;
   }
@@ -668,7 +712,7 @@
     state.elapsed = t;
     if (isLull) {
       renderLullList(); renderLullNow(); updateNowbar();
-      var tot = songTotal(currentSong());
+      var tot = (state.source === "yt" && currentSong() && currentSong().len) ? currentSong().len : songTotal(currentSong());
       paintProgress(t, tot);
       paintLyric(t, tot);
     }
@@ -735,7 +779,7 @@
     el.lnTitle.textContent = s.t;
     el.lnMeta.textContent = s.who;
     el.lnFav.setAttribute("aria-pressed", favs.has(s.id) ? "true" : "false");
-    el.lnDur.textContent = fmt(songTotal(s));
+    el.lnDur.textContent = fmt(playTotal(s));
     el.lnCur.textContent = fmt(state.elapsed);
   }
 
@@ -753,7 +797,7 @@
     if (!s) return;
     el.nowbarArt.textContent = s.emoji;
     el.nowbarTitle.textContent = s.t;
-    el.nowbarMeta.textContent = (s.k === "l" ? "자장가" : "동요") + " · " + fmt(state.elapsed) + " / " + fmt(songTotal(s));
+    el.nowbarMeta.textContent = (s.k === "l" ? "자장가" : "동요") + " · " + fmt(state.elapsed) + " / " + fmt(playTotal(s));
   }
 
   /* ─────────── 취침 타이머 ─────────── */
@@ -801,12 +845,12 @@
   }
 
   /* ─────────── 목록 ─────────── */
-  var listFilter = "all";
+  var listFilter = "d";
   function sheetTitleFor(f) {
-    return f === "fav" ? "찜한 곡" : f === "l" ? "자장가 " + LULL_IDS.length + "곡" : "전체 동요 " + ALL_IDS.length;
+    return f === "fav" ? "찜한 곡" : f === "l" ? "자장가 " + LULL_IDS.length + "곡" : "동요 " + DONGYO_IDS.length + "곡";
   }
   function openSheet(filter) {
-    listFilter = filter || "all";
+    listFilter = filter || "d";
     el.sheetList.setAttribute("aria-hidden", "false");
     el.sheetTitle.textContent = sheetTitleFor(listFilter);
     $$(".chip", el.listChips).forEach(function (c) { c.classList.toggle("is-active", c.dataset.filter === listFilter); });
@@ -1064,7 +1108,9 @@
     var rect = e.currentTarget.getBoundingClientRect();
     var ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
     if (usingYT()) {
+      var sg = currentSong();
       var d = 0; try { d = yt.player.getDuration(); } catch (err) {}
+      if (sg && sg.len && d && Math.abs(d - sg.len) > 12) d = sg.len; // 광고 길이로는 이동하지 않는다
       if (d) { try { yt.player.seekTo(ratio * d, true); } catch (err) {} }
       return;
     }
@@ -1092,11 +1138,11 @@
       var n = t.dataset.nav;
       if (n === "home") setView("home");
       else if (n === "lull") enterLull();
-      else if (n === "list") openSheet("all");
+      else if (n === "list") openSheet("d");
       else if (n === "fav") openSheet("fav");
     });
   });
-  $("#btnOpenList").addEventListener("click", function () { openSheet("all"); });
+  $("#btnOpenList").addEventListener("click", function () { openSheet("d"); });
   $$("[data-close-sheet]").forEach(function (b) { b.addEventListener("click", closeSheet); });
   el.listChips.addEventListener("click", function (e) {
     var c = e.target.closest(".chip");
@@ -1119,12 +1165,17 @@
   function tick() {
     if (usingYT()) {
       try {
+        var s = currentSong();
         var t = yt.player.getCurrentTime() || 0;
         var d = yt.player.getDuration() || 0;
-        if (d > 0.5) {
+        var span = s && s.len ? s.len : d;
+        /* 유튜브 프리롤 광고가 나오는 동안에는 getDuration() 이 곡 길이가 아니라 광고 길이를 돌려준다.
+           그때 getCurrentTime() 을 그대로 쓰면 광고 30초 사이에 곡 가사가 다 지나가 버린다. */
+        var adPlaying = span > 60 && d > 0 && Math.abs(d - span) > 12;
+        if (d > 0.5 && !adPlaying) {
           state.elapsed = t;
-          paintProgress(t, d);
-          paintLyric(t, d);
+          paintProgress(t, span || d);
+          paintLyric(t, span || d);
           if (state.view === "lull") updateNowbar();
         }
       } catch (e) {}

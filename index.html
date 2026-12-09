@@ -37,7 +37,7 @@
 
     <div class="seg-wrap">
       <div class="seg" role="tablist" aria-label="동요와 자장가">
-        <button class="seg-btn is-active" id="tabAll" role="tab" aria-selected="true">전체 동요 <b>50</b></button>
+        <button class="seg-btn is-active" id="tabAll" role="tab" aria-selected="true">동요 <b>39</b></button>
         <button class="seg-btn" id="tabLull" role="tab" aria-selected="false">자장가</button>
       </div>
       <button class="round-btn" id="btnShuffle" aria-label="랜덤 재생" aria-pressed="false" title="랜덤 재생">
@@ -49,34 +49,36 @@
       <!-- 플레이어 -->
       <section class="screen screen-player" id="screenPlayer">
         <article class="player-card">
-          <div class="art-stage">
-            <div class="art" id="art">
-              <span class="art-halo"></span>
-              <span class="art-emoji" id="artEmoji">🦋</span>
-              <span class="art-cloud c1"></span>
-              <span class="art-cloud c2"></span>
-              <span class="art-note n1">♪</span>
-              <span class="art-note n2">♫</span>
-            </div>
-            <div class="video-stage" id="videoStage" hidden>
-              <div class="video-frame" id="videoFrame">
-                <div id="ytPlayer"></div>
-                <div class="video-fallback" id="videoFallback" hidden>
-                  <p id="videoFallbackText">이 곡은 화면 안에서 재생할 수 없어요.</p>
-                  <a class="btn-primary" id="btnYtOpen" href="#" target="_blank" rel="noopener">유튜브에서 열기</a>
+          <div class="stage-row">
+            <div class="art-stage">
+              <div class="art" id="art">
+                <span class="art-halo"></span>
+                <span class="art-emoji" id="artEmoji">🦋</span>
+                <span class="art-cloud c1"></span>
+                <span class="art-cloud c2"></span>
+                <span class="art-note n1">♪</span>
+                <span class="art-note n2">♫</span>
+              </div>
+              <div class="video-stage" id="videoStage" hidden>
+                <div class="video-frame" id="videoFrame">
+                  <div id="ytPlayer"></div>
+                  <div class="video-fallback" id="videoFallback" hidden>
+                    <p id="videoFallbackText">이 곡은 화면 안에서 재생할 수 없어요.</p>
+                    <a class="btn-primary" id="btnYtOpen" href="#" target="_blank" rel="noopener">유튜브에서 열기</a>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <div class="title-row">
-            <div class="title-text">
-              <h1 id="songTitle">나비야</h1>
-              <p id="songMeta">독일 민요 · 동요</p>
+            <div class="title-row">
+              <div class="title-text">
+                <h1 id="songTitle">나비야</h1>
+                <p id="songMeta">독일 민요 · 동요</p>
+              </div>
+              <button class="fav-btn" id="btnFav" aria-pressed="false" aria-label="찜하기">
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.6-7-9.3A4 4 0 0 1 12 8a4 4 0 0 1 7 2.7C19 15.4 12 20 12 20Z"/></svg>
+              </button>
             </div>
-            <button class="fav-btn" id="btnFav" aria-pressed="false" aria-label="찜하기">
-              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.6-7-9.3A4 4 0 0 1 12 8a4 4 0 0 1 7 2.7C19 15.4 12 20 12 20Z"/></svg>
-            </button>
           </div>
 
           <div class="progress" id="progress">
@@ -231,7 +233,7 @@
   <div class="sheet-backdrop" data-close-sheet></div>
   <div class="sheet-panel" role="dialog" aria-modal="true" aria-label="곡 목록">
     <div class="sheet-head">
-      <h2 id="sheetTitle">전체 동요 50</h2>
+      <h2 id="sheetTitle">동요 39곡</h2>
       <button class="icon-btn" data-close-sheet aria-label="닫기">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
@@ -241,8 +243,7 @@
       <input id="searchInput" type="search" placeholder="곡 제목으로 찾기" autocomplete="off">
     </div>
     <div class="chips" id="listChips">
-      <button class="chip is-active" data-filter="all">전체 50</button>
-      <button class="chip" data-filter="d">동요 39</button>
+      <button class="chip is-active" data-filter="d">동요 39</button>
       <button class="chip" data-filter="l">자장가 11</button>
       <button class="chip" data-filter="fav">찜 ♥</button>
     </div>

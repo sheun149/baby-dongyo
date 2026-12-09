@@ -1,5 +1,9 @@
-/* 아기 동요 50 — service worker */
-const CACHE = "dongyo-2026-12-05-v13";
+/* 아기 동요 50 — service worker (v14)
+   v13까지는 캐시를 먼저 돌려주는 stale-while-revalidate 방식이라,
+   곡 목록(assets/songs.js)을 고쳐도 휴대폰에 옛 목록이 계속 남았다.
+   v14부터는 정적 자산도 네트워크 우선(Network-First)으로 받고,
+   오프라인일 때만 캐시로 대신한다. */
+const CACHE = "dongyo-2026-12-09-v14";
 const ASSETS = [
   "./",
   "./index.html",
@@ -17,7 +21,11 @@ const ASSETS = [
 self.addEventListener("install", (e) => {
   e.waitUntil(
     caches.open(CACHE)
-      .then((c) => Promise.all(ASSETS.map((a) => c.add(a).catch(() => null))))
+      .then((c) => Promise.all(ASSETS.map((a) =>
+        fetch(new Request(a, { cache: "reload" }))
+          .then((res) => { if (res && res.ok) return c.put(a, res); })
+          .catch(() => null)
+      )))
       .then(() => self.skipWaiting())
   );
 });
@@ -35,21 +43,21 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return; // 유튜브 등 외부 요청은 그대로
+
+  const isDoc = req.mode === "navigate";
   e.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((hit) => {
-      if (hit) {
-        fetch(req).then((res) => {
-          if (res && res.ok) caches.open(CACHE).then((c) => c.put(req, res.clone()));
-        }).catch(() => {});
-        return hit;
-      }
-      return fetch(req).then((res) => {
+    fetch(req, { cache: "no-store" })
+      .then((res) => {
         if (res && res.ok) {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
+          caches.open(CACHE).then((c) => c.put(req, copy)).catch(() => {});
         }
         return res;
-      }).catch(() => caches.match("./index.html"));
-    })
+      })
+      .catch(() =>
+        caches.match(req, { ignoreSearch: true })
+          .then((hit) => hit || (isDoc ? caches.match("./index.html") : undefined))
+          .then((hit) => hit || Response.error())
+      )
   );
 });
