@@ -31,6 +31,28 @@
   };
   if (!byId[state.currentId]) state.currentId = ALL_IDS[0];
 
+  /* ─────────── 사용자 싱크 저장 (v15) ───────────
+     유튜브 원곡은 곡마다 앞 전주 길이가 달라 가사가 어긋난다.
+     노래 첫 소절이 나오는 순간 '🎯 첫 소절'을 누르면 그 지점(초)을 곡별로 저장해
+     다음 재생부터 그 초를 가사 시작점으로 쓴다.  → localStorage: dongyo:sync_v1
+     값 예: { "nabiya": { off: 8.4, at: 1765000000000 } } */
+  var SYNC_KEY = "sync_v1";
+  var userSync = store.get(SYNC_KEY, {});
+  if (!userSync || typeof userSync !== "object" || Array.isArray(userSync)) userSync = {};
+
+  function savedOff(s) {
+    if (!s) return null;
+    var v = userSync[s.id];
+    return (v && typeof v.off === "number" && isFinite(v.off)) ? v.off : null;
+  }
+  function defaultStart(s) { return s.off != null ? s.off : (s.k === "l" ? 5 : 1.2); }
+  function writeOff(s, off) {
+    if (!s) return;
+    if (off == null || !isFinite(off)) delete userSync[s.id];
+    else userSync[s.id] = { off: Math.round(Math.max(0, off) * 10) / 10, at: Date.now() };
+    store.set(SYNC_KEY, userSync);
+  }
+
   /* ─────────── 음계 ─────────── */
   var SEMI = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 };
   function freqOf(name) {
@@ -82,12 +104,20 @@
   function lyricTiming(s, total, reps) {
     var dur = total || s.len || songTotal(s);
     reps = Math.max(1, reps || s.rep || 1);
-    var key = "_lt" + Math.round(dur) + "_" + reps;
+    /* 저장한 사용자 싱크는 유튜브 원곡 모드에서만 쓴다(오르골 반주는 멜로디가 0초부터 흐른다). */
+    var uOff = state.source === "yt" ? savedOff(s) : null;
+    var key = "_lt" + Math.round(dur) + "_" + reps + (uOff == null ? "" : "_u" + uOff);
     if (s[key]) return s[key];
-    var start = s.off != null ? s.off : (s.k === "l" ? 5 : 1.2);
+    var start = uOff == null ? (s.off != null ? s.off : (s.k === "l" ? 5 : 1.2)) : uOff;
     var out = s.out != null ? s.out : (s.k === "l" ? 4.5 : 2.2);
-    if (dur < 40) { start = Math.min(start, dur * 0.06); out = Math.min(out, dur * 0.06); }
-    var end = Math.max(start + 6, dur - out);
+    var end;
+    if (uOff == null) {
+      if (dur < 40) { start = Math.min(start, dur * 0.06); out = Math.min(out, dur * 0.06); }
+      end = Math.max(start + 6, dur - out);
+    } else {
+      /* 사용자가 찍은 시작점은 그대로 살리고, 곡 끝은 넘지 않게만 막는다. */
+      end = Math.min(Math.max(start + 2, dur - out), Math.max(start + 0.5, dur - 0.3));
+    }
     var weights = s.ly.map(function (line) {
       var chars = line.replace(/\s/g, "").length;
       return line.trim() === "" ? 2.2 : Math.max(1.2, chars / 8);
@@ -466,6 +496,17 @@
     searchInput: $("#searchInput"),
     listChips: $("#listChips"),
     btnInstall: $("#btnInstall"),
+    verChip: $("#verChip"),
+    syncState: $("#syncState"),
+    btnSyncFirst: $("#btnSyncFirst"),
+    btnSyncMinus: $("#btnSyncMinus"),
+    btnSyncPlus: $("#btnSyncPlus"),
+    btnSyncReset: $("#btnSyncReset"),
+    lnSyncState: $("#lnSyncState"),
+    lnSyncFirst: $("#lnSyncFirst"),
+    lnSyncMinus: $("#lnSyncMinus"),
+    lnSyncPlus: $("#lnSyncPlus"),
+    lnSyncReset: $("#lnSyncReset"),
     toast: $("#toast")
   };
 
@@ -480,6 +521,98 @@
   /* ─────────── 상태 helpers ─────────── */
   function queue() { return state.mode === "l" ? LULL_IDS : DONGYO_IDS; }
   function currentSong() { return byId[state.currentId]; }
+
+  /* ─────────── 싱크 맞춤 UI ─────────── */
+  function refreshSyncUI() {
+    var s = currentSong();
+    if (!s) return;
+    var u = savedOff(s);
+    var isYT = state.source === "yt";
+    var label = !isYT ? "원곡에서 맞춤" : (u == null ? "기본 싱크" : "맞춤 " + u.toFixed(1) + "초");
+    var rows = [
+      { first: el.btnSyncFirst, minus: el.btnSyncMinus, plus: el.btnSyncPlus, reset: el.btnSyncReset, state: el.syncState },
+      { first: el.lnSyncFirst, minus: el.lnSyncMinus, plus: el.lnSyncPlus, reset: el.lnSyncReset, state: el.lnSyncState }
+    ];
+    rows.forEach(function (r) {
+      if (!r.first) return;
+      [r.first, r.minus, r.plus].forEach(function (b) {
+        if (!b) return;
+        b.classList.toggle("is-off", !isYT);
+        b.setAttribute("aria-disabled", String(!isYT));
+        b.setAttribute("title", isYT
+          ? "노래 첫 소절이 나오는 순간 누르면 그 지점으로 맞춰져요"
+          : "유튜브 원곡으로 들을 때 맞출 수 있어요");
+      });
+      if (r.reset) {
+        var canReset = isYT && u != null;
+        r.reset.classList.toggle("is-off", !canReset);
+        r.reset.setAttribute("aria-disabled", String(!canReset));
+      }
+      if (r.state) {
+        r.state.textContent = label;
+        r.state.classList.toggle("is-set", u != null && isYT);
+        r.state.hidden = !(u != null && isYT);  // 맞춰 둔 값이 있을 때만 표시
+      }
+    });
+  }
+
+  /* 지금 유튜브 재생 위치(초). 광고 중이거나 플레이어가 없으면 null */
+  function syncYTTime() {
+    if (!usingYT()) return null;
+    try {
+      var t = yt.player.getCurrentTime();
+      var d = yt.player.getDuration() || 0;
+      var s = currentSong();
+      var span = s && s.len ? s.len : d;
+      if (span > 60 && d > 0 && Math.abs(d - span) > 12) return null; // 프리롤 광고 재생 중
+      if (typeof t !== "number" || !isFinite(t) || t < 0) return null;
+      return t;
+    } catch (e) { return null; }
+  }
+
+  function repaintSync(t) {
+    var s = currentSong();
+    if (!s) return;
+    viewPlayer.last = -1;
+    viewLull.last = -1;
+    paintLyric(typeof t === "number" ? t : (state.elapsed || 0), playTotal(s));
+  }
+
+  function markFirstLine() {
+    var s = currentSong();
+    if (!s) return;
+    if (state.source !== "yt") { toast("유튜브 원곡으로 들을 때 맞출 수 있어요"); return; }
+    if (!usingYT()) { toast("유튜브 원곡을 재생한 뒤에 눌러 주세요"); return; }
+    var t = syncYTTime();
+    if (t == null) { toast("광고가 끝나고 첫 소절이 나올 때 눌러 주세요"); return; }
+    writeOff(s, t);
+    state.elapsed = t;
+    refreshSyncUI();
+    repaintSync(t);               // 첫 줄부터 바로 하이라이트
+    toast("첫 소절 " + t.toFixed(1) + "초로 저장됐어요");
+  }
+
+  function nudgeSync(delta) {
+    var s = currentSong();
+    if (!s) return;
+    if (state.source !== "yt") { toast("유튜브 원곡으로 들을 때 맞출 수 있어요"); return; }
+    var u = savedOff(s);
+    var next = Math.round(Math.max(0, (u == null ? defaultStart(s) : u) + delta) * 10) / 10;
+    writeOff(s, next);
+    refreshSyncUI();
+    repaintSync();
+    toast("가사 싱크 " + (delta > 0 ? "+1" : "−1") + "초 · 첫 소절 " + next.toFixed(1) + "초");
+  }
+
+  function resetSync() {
+    var s = currentSong();
+    if (!s) return;
+    if (savedOff(s) == null) { toast("지금은 기본 싱크로 맞춰져 있어요"); return; }
+    writeOff(s, null);
+    refreshSyncUI();
+    repaintSync();
+    toast("가사 싱크를 기본값으로 되돌렸어요");
+  }
 
   /* ─────────── 렌더 ─────────── */
   function renderSong(animate) {
@@ -1034,6 +1167,7 @@
     if (el.lnOrgan) el.lnOrgan.textContent = isYT ? "오르골 반주로 듣기" : "유튜브 원곡으로 듣기";
     el.body.classList.toggle("big-video", isYT && state.video);
     if (!isYT) hideFallback();
+    refreshSyncUI();
   }
 
   /* 재생 소스 바꾸기: 유튜브 원곡 ↔ 오르골 반주 */
@@ -1101,6 +1235,12 @@
     el.lnExpand.textContent = on ? "가사 접기" : "가사 크게";
     el.lnExpand.setAttribute("aria-expanded", String(on));
   });
+
+  /* 싱크 맞춤 버튼 — 동요 화면과 자장가 화면 모두 같은 곡 설정을 쓴다 */
+  [el.btnSyncFirst, el.lnSyncFirst].forEach(function (b) { if (b) b.addEventListener("click", markFirstLine); });
+  [el.btnSyncMinus, el.lnSyncMinus].forEach(function (b) { if (b) b.addEventListener("click", function () { nudgeSync(-1); }); });
+  [el.btnSyncPlus, el.lnSyncPlus].forEach(function (b) { if (b) b.addEventListener("click", function () { nudgeSync(1); }); });
+  [el.btnSyncReset, el.lnSyncReset].forEach(function (b) { if (b) b.addEventListener("click", resetSync); });
   el.tabAll.addEventListener("click", function () { setView("home"); });
   el.tabLull.addEventListener("click", enterLull);
 
@@ -1231,5 +1371,6 @@
   requestAnimationFrame(tick);
 
   /* 진단용 (재생 엔진 상태 확인) */
-  window.__dongyo = { engine: Engine, state: state, songs: SONGS, getAcc: getAcc, progOf: progOf, chordMidi: chordMidi, midiFreq: midiFreq, lyricIndex: lyricIndex, lyricTiming: lyricTiming };
+  window.__dongyo = { engine: Engine, state: state, songs: SONGS, getAcc: getAcc, progOf: progOf, chordMidi: chordMidi, midiFreq: midiFreq, lyricIndex: lyricIndex, lyricTiming: lyricTiming, savedOff: savedOff, syncStore: userSync, markFirstLine: markFirstLine, refreshSyncUI: refreshSyncUI };
+  el.verChip.textContent = "v15";
 })();

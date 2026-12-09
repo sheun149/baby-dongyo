@@ -12,7 +12,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=15">
 </head>
 <body class="theme-day">
 
@@ -27,6 +27,7 @@
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>
         </span>
         <span class="brand-name">아기 동요 <b>50</b></span>
+        <span class="ver-chip" id="verChip" title="앱 버전">v15</span>
       </div>
       <div class="topbar-actions">
         <button class="icon-btn" id="btnOpenList" aria-label="전체 곡 목록 열기">
@@ -87,6 +88,14 @@
           </div>
 
           <div class="lyrics" id="lyrics" aria-live="polite"></div>
+
+          <div class="sync-row" id="syncRow" role="group" aria-label="가사 싱크 맞춤">
+            <button class="sync-btn is-primary" id="btnSyncFirst">🎯 첫 소절</button>
+            <button class="sync-btn" id="btnSyncMinus" aria-label="가사 싱크 1초 당기기">−1초</button>
+            <button class="sync-btn" id="btnSyncPlus" aria-label="가사 싱크 1초 밀기">+1초</button>
+            <button class="sync-btn sync-reset" id="btnSyncReset" aria-label="저장한 싱크 지우기">초기화</button>
+            <span class="sync-state" id="syncState">기본 싱크</span>
+          </div>
 
           <p class="dance-tip" id="danceTip"></p>
 
@@ -157,6 +166,14 @@
           </div>
 
           <div class="ln-lyrics" id="lnLyrics" aria-live="polite" aria-label="자장가 가사"></div>
+
+          <div class="sync-row" id="lnSyncRow" role="group" aria-label="자장가 가사 싱크 맞춤">
+            <button class="sync-btn is-primary" id="lnSyncFirst">🎯 첫 소절</button>
+            <button class="sync-btn" id="lnSyncMinus" aria-label="가사 싱크 1초 당기기">−1초</button>
+            <button class="sync-btn" id="lnSyncPlus" aria-label="가사 싱크 1초 밀기">+1초</button>
+            <button class="sync-btn sync-reset" id="lnSyncReset" aria-label="저장한 싱크 지우기">초기화</button>
+            <span class="sync-state" id="lnSyncState">기본 싱크</span>
+          </div>
 
           <div class="ln-controls">
             <button class="ln-skip" id="lnPrev" aria-label="이전 자장가">
@@ -260,8 +277,8 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="assets/songs.js"></script>
-<script src="assets/chords.js"></script>
-<script src="assets/app.js"></script>
+<script src="assets/songs.js?v=15"></script>
+<script src="assets/chords.js?v=15"></script>
+<script src="assets/app.js?v=15"></script>
 </body>
 </html>

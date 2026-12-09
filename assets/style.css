@@ -211,6 +211,41 @@ body.big-video .yt-link-row{display:none}
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
 }
 
+/* ---------- 가사 싱크 맞춤 (v15) ---------- */
+.sync-row{
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:5px 5px;
+  margin:7px 0 2px;padding:0 2px;
+}
+.sync-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:3px;min-height:28px;
+  padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:700;letter-spacing:-.01em;
+  color:#8C8171;background:#FFF9EC;border:1px solid #F6EBD8;white-space:nowrap;
+  transition:transform .15s,background .2s,color .2s,border-color .2s,opacity .2s;
+}
+.sync-btn:active{transform:scale(.96)}
+.sync-btn.is-primary{color:#8A6400;background:#FFF3D4;border-color:#F3DFA9}
+.sync-btn.is-primary:active{background:#FFE9B8}
+.sync-btn.is-off{opacity:.42}
+.sync-reset{color:#A79E8C;background:transparent;border-color:#F0EAE0}
+.sync-state{
+  font-size:10.5px;font-weight:700;color:#BFB6A4;letter-spacing:-.01em;
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+.sync-state.is-set{color:#D9A41C}
+body.theme-night .sync-btn{color:#A9AEE0;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.1)}
+body.theme-night .sync-btn.is-primary{color:#E4E2FF;background:rgba(143,140,232,.28);border-color:rgba(160,157,255,.42)}
+body.theme-night .sync-btn.is-off{opacity:.38}
+body.theme-night .sync-reset{color:#8A90C4;background:transparent;border-color:rgba(255,255,255,.09)}
+body.theme-night .sync-state{color:#767DB0}
+body.theme-night .sync-state.is-set{color:#C9C7FF}
+
+/* 버전 표시 (캐시 반영 확인용) */
+.ver-chip{
+  font-size:9.5px;font-weight:800;letter-spacing:.02em;color:#BDB29C;line-height:1.35;
+  background:#FFF7E6;border:1px solid #F5EAD6;border-radius:999px;padding:2px 6px;
+}
+body.theme-night .ver-chip{color:#8A90C4;background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.1)}
+
 .controls{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 2px}
 .mini-btn{
   position:relative;width:44px;height:44px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;
@@ -331,7 +366,7 @@ body.is-playing .play-btn{animation:pulse 2.8s ease-in-out infinite}
 .ln-progress .fill{background:linear-gradient(90deg,#8F8CE8,#C9C7FF)}
 .ln-progress .times{color:#7F87BC;margin-top:7px;font-size:10.5px}
 .ln-lyrics{
-  margin-top:6px;max-height:178px;overflow-y:auto;scrollbar-width:none;
+  margin-top:6px;max-height:152px;overflow-y:auto;scrollbar-width:none;
   text-align:center;padding:6px 2px 4px;
   mask-image:linear-gradient(180deg,transparent 0,#000 14px,#000 calc(100% - 18px),transparent 100%);
   -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 14px,#000 calc(100% - 18px),transparent 100%);
@@ -533,7 +568,7 @@ body.theme-night .sheet-panel{box-shadow:0 -20px 60px -30px #000}
 @media (max-height:800px){
   .night-hero{display:none}
   .screen-lull{padding-top:2px}
-  .ln-lyrics{max-height:170px}
+  .ln-lyrics{max-height:160px}
 }
 @media (max-height:740px){
   .art{width:142px;height:142px}
