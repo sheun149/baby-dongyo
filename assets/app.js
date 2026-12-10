@@ -715,6 +715,15 @@
       ? "이 영상은 삭제되었어요. 유튜브에서 다른 영상을 찾아 주세요."
       : "이 곡은 화면 안에서 재생할 수 없어요. 아래 버튼으로 유튜브에서 열면 바로 들을 수 있어요.");
     toast("이 곡은 화면에서 재생할 수 없어요 · '유튜브에서 열기'로 들을 수 있어요");
+    /* 다음 곡에서 깨끗하게 새로 만들 수 있게 플레이어를 정리한다. */
+    var old = yt.player;
+    yt.player = null;
+    yt.errored = true;
+    setTimeout(function () {
+      try { if (old && old.destroy) old.destroy(); } catch (e) {}
+      yt.currentVid = null;
+      ensurePlayerSlot();
+    }, 0);
   }
 
   /* ─────────── 이벤트 ─────────── */
