@@ -1,15 +1,14 @@
-/* 아기 동요 50 — service worker (v15)
+/* 아기 동요 50 — service worker (v16)
    v13까지는 캐시를 먼저 돌려주는 stale-while-revalidate 방식이라,
    곡 목록(assets/songs.js)을 고쳐도 휴대폰에 옛 목록이 계속 남았다.
    v14부터는 정적 자산도 네트워크 우선(Network-First)으로 받고,
    오프라인일 때만 캐시로 대신한다. */
-const CACHE = "dongyo-2026-12-09-v15";
+const CACHE = "dongyo-2026-12-10-v16";
 const ASSETS = [
   "./",
   "./index.html",
   "./assets/style.css",
   "./assets/songs.js",
-  "./assets/chords.js",
   "./assets/app.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
